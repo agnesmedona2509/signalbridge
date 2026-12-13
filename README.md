@@ -5,9 +5,10 @@ SignalBridge is a practice project: a small incident-insight assistant. It reads
 **All data is made up.** The alerts, runbooks and past incidents are invented for learning. No real company, customer or employer data is used.
 
 **How it was built:** step by step: I set up the tools, ran and tested every file on my own computer, and reviewed each result before moving on.
+
 ## Status
 
-Version 5 of 6.
+Version 6 of 6.
 
 | Version | What it adds | Status |
 |---|---|---|
@@ -17,7 +18,7 @@ Version 5 of 6.
 | 3 | SQLite database and a small web API with safe approvals | Done |
 | 4 | Roles and tokens, request limits, timeouts, monitoring log, cost report | Done |
 | 5 | One-command launcher (`start.py`), `.gitignore` and requirements file | Done |
-| 6 | Architecture write-up and trade-offs | Planned |
+| 6 | Architecture write-up and trade-offs (see ARCHITECTURE.md) | Done |
 
 ## Quick start
 
@@ -46,7 +47,7 @@ This checks Python and the project files, runs all the tests, and only then star
 - **Every agent run is traced** to `agent_trace.csv` so the steps can be reviewed.
 - **The API key is never stored in the project.** It is read from an environment variable only.
 
-## Database (Version 3)
+- ## Database (Version 3)
 
 `store.py` uses SQLite, which is built into Python.
 
@@ -149,4 +150,4 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 
 ## Roadmap
 
-Version 6: architecture write-up and trade-offs. Optional later: a tested container file.
+All six versions are done. Optional later: a tested container file.
