@@ -1,0 +1,7 @@
+[
+  {"id": 1, "time": "10:02", "service": "checkout-api", "signal": "error rate", "value": 7.8, "unit": "%", "message": "Error rate above threshold for 3 minutes"},
+  {"id": 2, "time": "10:03", "service": "checkout-api", "signal": "latency p95", "value": 3200, "unit": "ms", "message": "Slow responses and timeouts to payments-db"},
+  {"id": 3, "time": "10:04", "service": "payments-db", "signal": "connections used", "value": 98, "unit": "%", "message": "Connection pool nearly full"},
+  {"id": 4, "time": "10:40", "service": "search-service", "signal": "latency p95", "value": 1400, "unit": "ms", "message": "Slow search responses after cache restart"},
+  {"id": 5, "time": "11:15", "service": "login-service", "signal": "certificate expiry", "value": 2, "unit": "days", "message": "TLS certificate expires soon"}
+]
