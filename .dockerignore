@@ -1,0 +1,11 @@
+.git
+__pycache__
+*.pyc
+signalbridge.db
+api_log.jsonl
+audit_log.csv
+agent_trace.csv
+usage_log.csv
+*.key
+my-key.txt
+.env
