@@ -4,8 +4,7 @@ SignalBridge is a practice project: a small incident-insight assistant. It reads
 
 **All data is made up.** The alerts, runbooks and past incidents are invented for learning. No real company, customer or employer data is used.
 
-**How it was built:** I built this with AI assistance (Claude), working step by step: I set up the tools, ran and tested every file on my own computer, and reviewed each result before moving on.
-
+**How it was built:** step by step: I set up the tools, ran and tested every file on my own computer, and reviewed each result before moving on.
 ## Status
 
 Version 5 of 6.
