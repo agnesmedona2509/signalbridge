@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+
+# Files the programs create when you run them (local data, never upload)
+signalbridge.db
+api_log.jsonl
+audit_log.csv
+agent_trace.csv
+usage_log.csv
+
+# Secrets (never upload)
+*.key
+my-key.txt
+.env
