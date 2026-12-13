@@ -102,7 +102,7 @@ Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 5
 | `api_demo.py` | Guided tour of the API (temporary database, no AI calls) |
 | `usage.py`, `cost_report.py` | Usage log and cost-per-task report |
 | `start.py` | One command that checks, tests and starts the API |
-| `requirements.txt` | Says that nothing needs installing |
+| `requirements.txt`, `Dockerfile` | Says nothing needs installing; packages the project so its tests can run in a container |
 | `.gitignore` | Keeps local data, logs and secrets out of the repository |
 | `test_*.py` | Automated tests |
 | `hello.py`, `read_alerts.py`, `priority.py`, `group_incidents.py` | Early practice scripts |
@@ -143,11 +143,11 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 - The API is for local use. It has no HTTPS, so do not expose it to a network. There is no way yet to remove or rotate a user's token (you can only add users).
 - Request limits and lockouts are kept in memory, so they reset when the server restarts.
 - SQLite and a single process are fine for learning but are not designed for heavy traffic.
-- Docker is not used. It is not installed on the computer this was built on, and I do not publish files I could not run. A container file may be added once it has been tested.
-- Tested on Python 3.13 and 3.15 only.
+- Docker: a Dockerfile is included. I built the image and ran the 156 tests and `python api_demo.py` inside it, in a GitHub Codespace. The API listens only on 127.0.0.1, so it cannot be reached from outside a container. I did not run the API as a cloud service or publish the image.
+- Tested on Python 3.12 (inside the container), 3.13 and 3.15 only. Other versions are untested.
 - The AI can still be wrong. The checks reduce risk but do not remove it, which is why a person approves every result.
 - Files such as `signalbridge.db`, `audit_log.csv`, `agent_trace.csv`, `usage_log.csv` and `api_log.jsonl` are created when you run the programs and are not part of the repository.
 
 ## Roadmap
 
-All six versions are done. Optional later: a tested container file.
+All six versions are done, and a tested Dockerfile is included. Optional later: tidy the harmless "unclosed socket" warnings that some tests print.
