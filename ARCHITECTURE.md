@@ -1,7 +1,6 @@
 # SignalBridge: architecture, trade-offs and launch decision
 
-SignalBridge is a practice project with made-up data. It was built with AI assistance (Claude) and run and tested step by step by its author. It is not a production system and has no real users.
-
+SignalBridge is a practice project with made-up data. It was built and tested step by step by its author. It is not a production system and has no real users.
 ## How one incident flows
 
 ```text
