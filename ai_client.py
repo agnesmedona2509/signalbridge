@@ -6,10 +6,18 @@ never put in the web address, and never written to a file.
 """
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+# Temporary problems on the AI service's side (500, 502, 503, 504) are retried.
+# Other errors (for example 429 = quota used up, 400 = bad request) are not.
+RETRY_STATUS = (500, 502, 503, 504)
+MAX_TRIES = 3
+RETRY_WAIT = 5      # seconds; 5 before the second try, 10 before the third
+_sleep = time.sleep  # a separate name so the tests can skip the waiting
 
 # Token counts from the last call (used later to work out cost per task).
 last_usage = {}
@@ -37,15 +45,22 @@ def call_model(system, user, timeout=30):
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        raise AIError("the AI service answered with error %s" % e.code)
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise AIError("could not reach the AI service (network or timeout)")
-    except ValueError:
-        raise AIError("the AI service sent an answer that is not valid JSON")
+    data = None
+    for attempt in range(1, MAX_TRIES + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in RETRY_STATUS and attempt < MAX_TRIES:
+                _sleep(RETRY_WAIT * attempt)
+                continue
+            tried = " (tried %d times)" % attempt if attempt > 1 else ""
+            raise AIError("the AI service answered with error %s%s" % (e.code, tried))
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise AIError("could not reach the AI service (network or timeout)")
+        except ValueError:
+            raise AIError("the AI service sent an answer that is not valid JSON")
 
     try:
         parts = data["candidates"][0]["content"]["parts"]
