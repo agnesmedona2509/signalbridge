@@ -1,58 +1,26 @@
-# SignalBridge (practice project)
+# SignalBridge
 
-An incident-insight assistant. It groups alerts into incidents, sets a priority, finds the matching runbook and drafts a short summary with its source. **A person approves or rejects every suggested step.** All data is made up. No employer or customer data is used.
+SignalBridge is a practice project: a small incident-insight assistant. It reads monitoring alerts, groups related ones into incidents, suggests a priority, finds a matching runbook, writes a short summary with a citation, and asks a person to approve or reject before anything is recorded.
 
-**Status:** Version 0 (rules and keyword search, no AI model yet). Version 1 will add an AI-written summary. Version 2 will add security checks, cost per task and deployment.
+**All data is made up.** The alerts, runbooks and past incidents are invented for learning. No real company, customer or employer data is used.
 
-**How it was built:** with AI assistance (Claude). I set up Python, VS Code and GitHub myself on my own laptop. I typed and ran the first scripts (reading alerts, setting priority, grouping incidents), ran the program and its 10 tests, and published the project to GitHub. I am extending it in Version 1 and learning how each part works.
+## Status
 
-## The problem
-When something breaks, a service owner gets many alerts from different tools and has to work out what is related, how urgent it is and what to do first.
+Version 3 of 6.
 
-## How it works
+| Version | What it adds | Status |
+|---|---|---|
+| 0 | Rules engine, grouping, runbook search, template summary, human approval, audit log | Done |
+| 1 | AI-written summary with an output checker and a safe fallback | Done |
+| 2 | AI agent with three read-only tools, a step limit and retries | Done |
+| 3 | SQLite database and a small web API with safe approvals | Done |
+| 4 | Security, reliability and cost controls | Planned |
+| 5 | Packaging and deployment | Planned |
+| 6 | Architecture write-up and trade-offs | Planned |
 
-```mermaid
-flowchart LR
-    A[Sample alerts] --> B[Group into incidents]
-    B --> C[Rules engine: priority]
-    B --> D[Runbook search]
-    C --> E[Draft summary]
-    D --> E
-    E --> F[Human review: approve or reject]
-    F --> G[Audit log]
-```
+## What it does
 
-1. Alerts come from sample data (`alerts.json`).
-2. Related alerts become one incident, using a service-dependency map.
-3. Simple if-then rules set the priority: low, medium or high.
-4. The best matching runbook and past incident are found by keywords.
-5. A short summary is drafted with its source. (An AI model writes this in Version 1.)
-6. A person approves, rejects or asks for more information. Every decision is written to an audit log.
-
-## Safety rules
-- Sample data only.
-- The tool suggests. A person decides. Nothing real is changed.
-- Every decision is logged.
-
-## Run it
-```
-python signalbridge.py
-python -m unittest -v
-```
-Needs Python 3 only. No other packages.
-
-## Tests
-10 automated tests cover the priority rules, the grouping, the runbook search and the source citation. All 10 pass.
-
-## What I learned
-- A rule is an "if this, then that" check. My program uses rules to decide if an alert is low, medium or high priority.
-- Many alerts can be one problem. The program connects related alerts (for example `checkout-api` and `payments-db`) into one incident.
-
-## Limits (honest)
-- Keyword search misses meaning. Version 1 will use meaning-based retrieval.
-- The rules are simple and fixed.
-- The summary is a template, not AI-written.
-
-## Next
-- Version 1: an AI-written summary that cites its runbook, with tests for wrong answers and prompt injection.
-- Version 2: cost per task, monitoring, a launch decision and deployment.
+1. **Priority rules:** each alert is rated low, medium or high from its numbers (for example, error rate above 5%).
+2. **Grouping:** alerts that depend on each other are grouped into one incident (for example, `checkout-api` depends on `payments-db`).
+3. **Runbook search:** keyword matching finds the most relevant runbook and a similar past incident.
+4. **Summary:** a template summary
