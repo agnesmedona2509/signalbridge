@@ -1,4 +1,4 @@
-"""Run the SignalBridge agent (Version 2).
+"""Run the SignalBridge agent (Version 2, with the Version 4 usage log).
 
 Run:   python run_agent.py
 Needs GEMINI_API_KEY and GEMINI_MODEL set in the terminal (same as ai_check.py).
@@ -10,6 +10,7 @@ import time
 import agent
 import ai_client
 import signalbridge as sb
+import usage
 
 
 def polite_sleep(seconds):
@@ -62,6 +63,8 @@ def main():
     decision = decisions.get(answer, "NO DECISION")
     sb.write_audit(inc_id, decision)
     agent.write_agent_trace(inc_id, result["trace"])
+    usage.write_usage(inc_id, "agent", result["calls"], result["tokens"]["input"],
+                      result["tokens"]["output"], result["source"])
     print("\nRecorded: %s (nothing real was changed; this is a demo)." % decision)
 
 

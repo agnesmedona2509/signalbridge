@@ -1,30 +1,39 @@
-"""Version 3: a small web API for SignalBridge (built into Python; no installs).
+"""Version 4: the SignalBridge web API with login tokens, roles, limits and a monitoring log.
 
 Run:   python api.py
-Then open  http://127.0.0.1:8765/incidents  in your browser.
+Needs a token for everything except /health (see manage_users.py).
 
-What an API is: a menu of addresses (URLs). A program asks an address for data
-(GET) or sends something to save (POST), and gets JSON back plus a status code.
+  GET  /health                         is the service alive?             (no token needed)
+  GET  /metrics                        counts of requests and statuses   (any user)
+  GET  /incidents                      list the incidents                (any user)
+  GET  /incidents/INC-201              one incident with evidence        (any user)
+  GET  /incidents/INC-201/decisions    saved decisions                   (any user)
+  POST /incidents/INC-201/decision     save a decision                   (approver only)
 
-  GET  /health                         is the service alive?
-  GET  /incidents                      list the incidents
-  GET  /incidents/INC-201              one incident with alerts, runbook and a summary
-  GET  /incidents/INC-201/decisions    the saved decisions for that incident
-  POST /incidents/INC-201/decision     save a decision (approve, reject, more_info)
+Send the token like this:   Authorization: Bearer <your token>
 
-Status codes used: 200 OK, 201 Created, 400 Bad request, 404 Not found,
-405 Method not allowed, 409 Conflict, 413 Too large, 422 Unprocessable.
+Status codes used: 200 OK, 201 Created, 400 Bad request, 401 Not logged in,
+403 Not allowed, 404 Not found, 405 Method not allowed, 409 Conflict, 413 Too large,
+422 Unprocessable, 429 Too many requests, 500 Our fault, 503 Try again soon.
 
-Safe habits shown here
-  - Listens only on 127.0.0.1 (this laptop), so nobody else can reach it.
-  - Checks every input before using it. Small body limit.
-  - SQL values always go through ? placeholders (see store.py).
-  - POST needs an Idempotency-Key, so a double click saves only one decision.
-  - No AI call is made here, so it never uses your free AI quota.
+What Version 4 adds
+  - Roles: a "viewer" can read; only an "approver" can approve or reject.
+  - Tokens are random and only a hash is stored (see store.py).
+  - Wrong tokens are counted; too many wrong guesses lock that computer out for a minute.
+  - A request limit per user per minute.
+  - A timeout, so a slow or stuck connection cannot hold the service hostage.
+  - A monitoring log (api_log.jsonl): one line per request with time, route, status,
+    milliseconds and user. It never contains tokens, request bodies or raw URLs.
+  - Unexpected errors give a short "internal error" message, never the inner details.
 """
 import json
+import os
 import re
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import sqlite3
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import signalbridge as sb
@@ -33,9 +42,51 @@ import store
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_BODY = 1000                                   # bytes
+REQUEST_TIMEOUT = 10                              # seconds a connection may stay silent
+RATE_LIMIT = 60                                   # requests per user per minute
+MAX_FAILURES = 10                                 # wrong tokens per computer per minute
+DEFAULT_LOG = os.path.join(sb.HERE, "api_log.jsonl")
 INCIDENT_ID = re.compile(r"^INC-\d{1,6}$")
 KEY_FORMAT = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 DECISIONS = ("approve", "reject", "more_info")
+
+
+class RateLimiter:
+    """Counts events per key inside a sliding time window."""
+
+    def __init__(self, limit, window=60.0, clock=time.monotonic):
+        self.limit = limit
+        self.window = window
+        self.clock = clock
+        self._hits = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, key, now):
+        return [t for t in self._hits.get(key, []) if now - t < self.window]
+
+    def has_room(self, key):
+        """(True, 0) if one more event is allowed, else (False, seconds_to_wait). Counts nothing."""
+        now = self.clock()
+        with self._lock:
+            hits = self._recent(key, now)
+            self._hits[key] = hits
+            if len(hits) < self.limit:
+                return True, 0
+            return False, max(1, int(self.window - (now - hits[0])) + 1)
+
+    def hit(self, key):
+        now = self.clock()
+        with self._lock:
+            hits = self._recent(key, now)
+            hits.append(now)
+            self._hits[key] = hits
+
+    def allow(self, key):
+        """Count one event if there is room. Returns (allowed, seconds_to_wait)."""
+        ok, wait = self.has_room(key)
+        if ok:
+            self.hit(key)
+        return ok, wait
 
 
 def incident_details(conn, incident):
@@ -59,11 +110,49 @@ def incident_details(conn, incident):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "SignalBridgeAPI/3"
+    server_version = "SignalBridgeAPI/4"
+    timeout = REQUEST_TIMEOUT          # a connection that stays silent this long is closed
 
-    # ----- small helpers -----
+    # ----- bookkeeping -----
+
+    def parse_request(self):
+        self._t0 = time.monotonic()
+        self._user = None
+        self._error_type = None
+        return super().parse_request()
+
+    def _path_parts(self):
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        return [p for p in path.split("/") if p]
+
+    def _route_label(self):
+        """A safe name for the address. We never log the raw address: an attacker could fill it with junk."""
+        p = self._path_parts()
+        if p == ["health"]:
+            return "/health"
+        if p == ["metrics"]:
+            return "/metrics"
+        if p == ["incidents"]:
+            return "/incidents"
+        if len(p) == 2 and p[0] == "incidents":
+            return "/incidents/{id}"
+        if len(p) == 3 and p[0] == "incidents" and p[2] in ("decisions", "decision"):
+            return "/incidents/{id}/" + p[2]
+        return "(other)"
+
+    def _log(self, code):
+        ms = round((time.monotonic() - self._t0) * 1000, 1)
+        record = {"time": datetime.now().isoformat(timespec="seconds"), "method": self.command,
+                  "route": self._route_label(), "status": code, "ms": ms,
+                  "user": self._user["name"] if self._user else "-"}
+        if self._error_type:
+            record["error"] = self._error_type
+        self.server.note_request(record)
+
+    # ----- sending -----
 
     def _send(self, code, body, extra_headers=None):
+        self._log(code)
         data = json.dumps(body, indent=2).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -78,18 +167,64 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, code, message, extra_headers=None):
         self._send(code, {"error": message}, extra_headers)
 
-    def _path_parts(self):
-        path = urlparse(self.path).path.rstrip("/") or "/"
-        return [p for p in path.split("/") if p]
+    # ----- who is asking? -----
 
-    # ----- GET -----
+    def _authenticate(self, conn):
+        """Return the user, or send 429/401 and return None."""
+        ip = self.client_address[0]
+        room, wait = self.server.failure_limiter.has_room(ip)
+        if not room:
+            self._error(429, "too many wrong tokens from this computer; wait and try again",
+                        {"Retry-After": str(wait)})
+            return None
+        header = self.headers.get("Authorization", "")
+        token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        user = store.find_user(conn, token)
+        if user is None:
+            self.server.failure_limiter.hit(ip)
+            self._error(401, "a valid token is required", {"WWW-Authenticate": "Bearer"})
+            return None
+        self._user = user
+        allowed, wait = self.server.user_limiter.allow(user["name"])
+        if not allowed:
+            self._error(429, "too many requests; wait and try again", {"Retry-After": str(wait)})
+            return None
+        return user
+
+    # ----- handlers for each method -----
 
     def do_GET(self):
+        self._guarded(self._get)
+
+    def do_POST(self):
+        self._guarded(self._post)
+
+    def _not_allowed(self):
+        self._guarded(lambda: self._error(405, "method not allowed", {"Allow": "GET, POST"}))
+
+    do_PUT = do_DELETE = do_PATCH = _not_allowed
+
+    def _guarded(self, action):
+        """Turn any unexpected failure into a short, safe message."""
+        try:
+            action()
+        except sqlite3.OperationalError as e:
+            self._error_type = type(e).__name__
+            self._error(503, "the database is busy, please try again", {"Retry-After": "2"})
+        except Exception as e:                         # noqa: BLE001 (we want to catch everything here)
+            self._error_type = type(e).__name__
+            self._error(500, "internal error")
+
+    def _get(self):
         parts = self._path_parts()
+        if parts == ["health"]:
+            return self._send(200, {"status": "ok"})
         conn = store.connect(self.server.db_path)
         try:
-            if parts == ["health"]:
-                return self._send(200, {"status": "ok"})
+            if self._authenticate(conn) is None:
+                return
+            if parts == ["metrics"]:
+                return self._send(200, self.server.metrics())
             if parts == ["incidents"]:
                 return self._send(200, {"incidents": store.list_incidents(conn)})
             if len(parts) in (2, 3) and parts[0] == "incidents":
@@ -106,39 +241,42 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             conn.close()
 
-    # ----- POST -----
-
-    def do_POST(self):
+    def _post(self):
         parts = self._path_parts()
-        if not (len(parts) == 3 and parts[0] == "incidents" and parts[2] == "decision"):
-            return self._error(404, "no such address")
-        if not INCIDENT_ID.match(parts[1]):
-            return self._error(404, "no such incident")
-
-        key = self.headers.get("Idempotency-Key", "")
-        if not KEY_FORMAT.match(key):
-            return self._error(400, "Idempotency-Key header is required: 8 to 64 letters, numbers, - or _")
-
-        length_text = self.headers.get("Content-Length", "")
-        if not length_text.isdigit():
-            return self._error(400, "Content-Length is required")
-        length = int(length_text)
-        if length > MAX_BODY:
-            self.rfile.read(min(length, 65536))   # read and discard, so the reply arrives cleanly
-            return self._error(413, "request body is too large (limit %d bytes)" % MAX_BODY,
-                               {"Connection": "close"})
-        raw = self.rfile.read(length)
-        try:
-            body = json.loads(raw.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            return self._error(400, "body must be valid JSON")
-        if not isinstance(body, dict) or body.get("decision") not in DECISIONS:
-            return self._error(400, "body must be JSON like {\"decision\": \"approve\"}; "
-                                    "allowed: approve, reject, more_info")
-
         conn = store.connect(self.server.db_path)
         try:
-            outcome, data = store.record_decision(conn, parts[1], body["decision"], key)
+            user = self._authenticate(conn)
+            if user is None:
+                return
+            if user["role"] != "approver":
+                return self._error(403, "your role (%s) may not approve or reject" % user["role"])
+            if not (len(parts) == 3 and parts[0] == "incidents" and parts[2] == "decision"):
+                return self._error(404, "no such address")
+            if not INCIDENT_ID.match(parts[1]):
+                return self._error(404, "no such incident")
+
+            key = self.headers.get("Idempotency-Key", "")
+            if not KEY_FORMAT.match(key):
+                return self._error(400, "Idempotency-Key header is required: 8 to 64 letters, numbers, - or _")
+
+            length_text = self.headers.get("Content-Length", "")
+            if not length_text.isdigit():
+                return self._error(400, "Content-Length is required")
+            length = int(length_text)
+            if length > MAX_BODY:
+                self.rfile.read(min(length, 65536))   # read and discard, so the reply arrives cleanly
+                return self._error(413, "request body is too large (limit %d bytes)" % MAX_BODY,
+                                   {"Connection": "close"})
+            raw = self.rfile.read(length)
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return self._error(400, "body must be valid JSON")
+            if not isinstance(body, dict) or body.get("decision") not in DECISIONS:
+                return self._error(400, "body must be JSON like {\"decision\": \"approve\"}; "
+                                        "allowed: approve, reject, more_info")
+
+            outcome, data = store.record_decision(conn, parts[1], body["decision"], key, user["name"])
         finally:
             conn.close()
 
@@ -156,33 +294,73 @@ class Handler(BaseHTTPRequestHandler):
         if not getattr(self.server, "quiet", False):
             super().log_message(fmt, *args)
 
-    # ----- everything else -----
 
-    def _not_allowed(self):
-        self._error(405, "method not allowed", {"Allow": "GET, POST"})
+class Server(ThreadingHTTPServer):
+    """One thread per connection, so one slow visitor cannot block everyone else."""
+    daemon_threads = True
 
-    do_PUT = do_DELETE = do_PATCH = _not_allowed
+    def note_request(self, record):
+        with self._lock:
+            self._total += 1
+            self._by_status[str(record["status"])] = self._by_status.get(str(record["status"]), 0) + 1
+            if self.log_path:
+                with open(self.log_path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(record) + "\n")
+
+    def metrics(self):
+        with self._lock:
+            return {"requests": self._total, "by_status": dict(self._by_status),
+                    "uptime_seconds": int(time.monotonic() - self._started)}
 
 
-def make_server(db_path=None, host=HOST, port=PORT, quiet=False):
+def make_server(db_path=None, host=HOST, port=PORT, quiet=False, log_path=None,
+                timeout=REQUEST_TIMEOUT, rate_limit=RATE_LIMIT, max_failures=MAX_FAILURES):
     """Create the server (and the database, if needed). Call serve_forever() to start it."""
     store.open_db(db_path).close()
-    server = HTTPServer((host, port), Handler)
+    handler = type("TimedHandler", (Handler,), {"timeout": timeout})
+    server = Server((host, port), handler)
     server.db_path = db_path
     server.quiet = quiet
+    server.log_path = log_path
+    server.user_limiter = RateLimiter(rate_limit)
+    server.failure_limiter = RateLimiter(max_failures)
+    server._lock = threading.Lock()
+    server._total = 0
+    server._by_status = {}
+    server._started = time.monotonic()
     return server
+
+
+def first_start_users(db_path=None):
+    """On the very first start, create one approver and one viewer and show their tokens ONCE."""
+    conn = store.open_db(db_path)
+    try:
+        if store.list_users(conn):
+            return None
+        return {"demo-approver": store.create_user(conn, "demo-approver", "approver"),
+                "demo-viewer": store.create_user(conn, "demo-viewer", "viewer")}
+    finally:
+        conn.close()
 
 
 def main():
     try:
-        server = make_server()
+        tokens = first_start_users()
+        server = make_server(log_path=DEFAULT_LOG)
     except OSError as e:
         print("Could not start the server on port %d: %s" % (PORT, e))
         print("Is another copy still running? Close it (Ctrl + C in its terminal) and try again.")
         return
-    print("SignalBridge API is running (practice project, made-up data).")
-    print("Open this in your browser:  http://%s:%d/incidents" % (HOST, PORT))
-    print("To stop the server, press Ctrl + C in this window.\n")
+    print("SignalBridge API v4 is running (practice project, made-up data).")
+    if tokens:
+        print("\nFIRST START: two demo users were created. Their tokens are shown ONCE.")
+        print("Copy them somewhere private now. Never paste them into a file you upload.")
+        for name, token in tokens.items():
+            print("  %-14s %s" % (name, token))
+        print("(Lost a token? Run: python manage_users.py add <name> <viewer|approver>)")
+    print("\nTry:  http://%s:%d/health      (no token needed)" % (HOST, PORT))
+    print("Everything else needs:  Authorization: Bearer <token>")
+    print("Monitoring log: api_log.jsonl.  To stop the server, press Ctrl + C.\n")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

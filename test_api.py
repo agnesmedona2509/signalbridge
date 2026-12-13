@@ -1,4 +1,4 @@
-"""Tests for the web API (Version 3). Each test starts its own server and temporary database.
+"""Tests for the web API (Versions 3 and 4). Each test starts its own server and temporary database.
 
 Run:  python -m unittest -v
 """
@@ -13,23 +13,36 @@ import urllib.parse
 import urllib.request
 
 import api
+import store
 
 
 class ApiTestCase(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
-        self.server = api.make_server(os.path.join(self.folder, "test.db"), port=0, quiet=True)
+        self.db_path = os.path.join(self.folder, "test.db")
+        self.log_path = os.path.join(self.folder, "api_log.jsonl")
+        conn = store.open_db(self.db_path)
+        self.approver = store.create_user(conn, "test-approver", "approver")
+        self.viewer = store.create_user(conn, "test-viewer", "viewer")
+        conn.close()
+        self.server = self.make_test_server()
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+
+    def make_test_server(self, **options):
+        return api.make_server(self.db_path, port=0, quiet=True, log_path=self.log_path, **options)
 
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
         shutil.rmtree(self.folder, ignore_errors=True)
 
-    def call(self, method, path, body=None, key=None, raw=None, headers=None):
-        """Returns (status, json_body, response_headers)."""
+    def call(self, method, path, body=None, key=None, raw=None, headers=None, token="approver"):
+        """Returns (status, json_body, response_headers). token: "approver", "viewer", None or a text."""
         all_headers = {"Content-Type": "application/json"}
+        chosen = {"approver": self.approver, "viewer": self.viewer}.get(token, token)
+        if chosen:
+            all_headers["Authorization"] = "Bearer " + chosen
         if key:
             all_headers["Idempotency-Key"] = key
         all_headers.update(headers or {})

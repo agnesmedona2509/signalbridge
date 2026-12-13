@@ -6,13 +6,18 @@ Tables
   alerts                     each alert belongs to one incident (a "foreign key")
   decisions                  every human decision, saved safely
 
+Version 4 adds users with roles. A person gets a random token; only a hash of it is
+stored, so a stolen database file does not reveal working tokens.
+
 Safe habits shown here
   - Values are NEVER pasted into SQL text. We use ? placeholders (stops SQL injection).
   - Rules live in the database itself (CHECK, UNIQUE, FOREIGN KEY).
   - A decision and the incident's new status are saved together or not at all (a transaction).
   - The same approval sent twice is saved once (an "idempotency key").
 """
+import hashlib
 import os
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -60,6 +65,21 @@ CREATE TABLE IF NOT EXISTS decisions (
 );
 """
 
+# Version 4: changes to the tables are "migrations". The database remembers its own
+# version number (PRAGMA user_version), so an older database file is upgraded safely
+# and a database that is already up to date is left alone.
+SCHEMA_VERSION = 1
+ROLES = ("viewer", "approver")
+USERS_TABLE = """
+CREATE TABLE IF NOT EXISTS users (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL UNIQUE,
+    role        TEXT NOT NULL CHECK (role IN ('viewer', 'approver')),
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL
+)
+"""
+
 NEW_STATUS = {"approve": "approved", "reject": "rejected", "more_info": "needs_info"}
 FINAL_STATUSES = ("approved", "rejected")
 
@@ -87,6 +107,18 @@ def transaction(conn):
 
 def create_schema(conn):
     conn.executescript(SCHEMA)
+
+
+def migrate(conn):
+    """Bring an older database up to the current version (safe to run every time)."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version >= SCHEMA_VERSION:
+        return
+    with transaction(conn):
+        if version < 1:
+            conn.execute(USERS_TABLE)
+            conn.execute("ALTER TABLE decisions ADD COLUMN decided_by TEXT")
+        conn.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
 
 
 def seed_if_empty(conn):
@@ -117,6 +149,7 @@ def open_db(path=None):
     """Open the database, create the tables if needed, and fill them the first time."""
     conn = connect(path)
     create_schema(conn)
+    migrate(conn)
     seed_if_empty(conn)
     return conn
 
@@ -158,7 +191,7 @@ def all_past_incidents(conn):
 
 def decisions_for(conn, incident_id):
     rows = conn.execute(
-        "SELECT id, incident_id, decision, decided_at FROM decisions "
+        "SELECT id, incident_id, decision, decided_by, decided_at FROM decisions "
         "WHERE incident_id = ? ORDER BY id", (incident_id,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -167,14 +200,14 @@ def decisions_for(conn, incident_id):
 
 def _decision_row(conn, key):
     row = conn.execute(
-        "SELECT d.id, d.incident_id, d.decision, d.decided_at, i.status AS incident_status "
+        "SELECT d.id, d.incident_id, d.decision, d.decided_by, d.decided_at, i.status AS incident_status "
         "FROM decisions d JOIN incidents i ON i.id = d.incident_id WHERE d.idempotency_key = ?",
         (key,)).fetchone()
     return dict(row) if row else None
 
 
-def record_decision(conn, incident_id, decision, key):
-    """Save a human decision. Returns (outcome, data).
+def record_decision(conn, incident_id, decision, key, decided_by=None):
+    """Save a human decision. Returns (outcome, data). decided_by is the user's name.
 
     outcome is one of:
       created     saved now
@@ -199,9 +232,39 @@ def record_decision(conn, incident_id, decision, key):
             return "conflict", {"incident_status": incident["status"]}
 
         conn.execute(
-            "INSERT INTO decisions (incident_id, decision, idempotency_key, decided_at) "
-            "VALUES (?, ?, ?, ?)",
-            (incident_id, decision, key, datetime.now().isoformat(timespec="seconds")))
+            "INSERT INTO decisions (incident_id, decision, idempotency_key, decided_by, decided_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (incident_id, decision, key, decided_by, datetime.now().isoformat(timespec="seconds")))
         conn.execute("UPDATE incidents SET status = ? WHERE id = ?",
                      (NEW_STATUS[decision], incident_id))
         return "created", _decision_row(conn, key)
+
+
+# ---------- Version 4: users, roles and tokens ----------
+
+def hash_token(token):
+    """A one-way fingerprint of the token. The token itself is never stored."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def create_user(conn, name, role):
+    """Create a user and return their token. The token is shown ONCE and cannot be read back."""
+    if role not in ROLES:
+        raise ValueError("role must be one of: " + ", ".join(ROLES))
+    token = secrets.token_urlsafe(24)          # 192 bits of randomness: impossible to guess
+    conn.execute("INSERT INTO users (name, role, token_hash, created_at) VALUES (?, ?, ?, ?)",
+                 (name, role, hash_token(token), datetime.now().isoformat(timespec="seconds")))
+    return token
+
+
+def find_user(conn, token):
+    """Return {'name', 'role'} for a valid token, otherwise None."""
+    if not token:
+        return None
+    row = conn.execute("SELECT name, role FROM users WHERE token_hash = ?",
+                       (hash_token(token),)).fetchone()
+    return dict(row) if row else None
+
+
+def list_users(conn):
+    return [dict(r) for r in conn.execute("SELECT name, role, created_at FROM users ORDER BY id")]
