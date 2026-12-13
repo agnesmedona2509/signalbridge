@@ -106,6 +106,7 @@ Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 5
 | `.gitignore` | Keeps local data, logs and secrets out of the repository |
 | `test_*.py` | Automated tests |
 | `hello.py`, `read_alerts.py`, `priority.py`, `group_incidents.py` | Early practice scripts |
+| `ARCHITECTURE.md`, `CLOUD_DESIGN.md`, `NETWORK_SECURITY.md` | Write-ups: trade-offs, a cloud design on paper, and a network and security review |
 
 ## How to run
 
