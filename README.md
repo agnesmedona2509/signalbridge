@@ -23,4 +23,92 @@ Version 3 of 6.
 1. **Priority rules:** each alert is rated low, medium or high from its numbers (for example, error rate above 5%).
 2. **Grouping:** alerts that depend on each other are grouped into one incident (for example, `checkout-api` depends on `payments-db`).
 3. **Runbook search:** keyword matching finds the most relevant runbook and a similar past incident.
-4. **Summary:** a template summary
+4. **Summary:** a template summary always works. If an AI key is set, an AI summary is used, but only if it passes the checks below.
+5. **Human decision:** a person approves, rejects or asks for more information. Every decision is recorded.
+
+## How the AI is kept safe
+
+- **Untrusted text is separated.** Alert text is put in its own labelled box and the AI is told never to follow instructions found inside it (prompt-injection defence).
+- **Output is checked.** A summary is rejected if it has no citation, invents numbers, is missing its structure, cites an unknown id, or is too long. The template summary is used instead.
+- **The agent is limited.** It has three read-only tools, a hard limit of 4 AI calls per run, repeat detection, an input length cap, and refuses unknown tools.
+- **Retries are careful.** Temporary server errors (500, 502, 503, 504) are retried up to 3 tries. Rate-limit (429) and bad-request (400) errors are never retried.
+- **Every agent run is traced** to `agent_trace.csv` so the steps can be reviewed.
+- **The API key is never stored in the project.** It is read from an environment variable only.
+
+## Version 3: database and web API
+
+**Database (`store.py`, SQLite):**
+- Five tables: `runbooks`, `past_incidents`, `incidents`, `alerts`, `decisions`.
+- Rules are enforced by the database itself: `CHECK`, `UNIQUE` and `FOREIGN KEY` constraints, plus an index on alerts.
+- All values go through `?` placeholders, so SQL injection text is treated as plain data.
+- A decision and the incident's new status are saved in one transaction: both happen or neither does.
+- An **idempotency key** makes approvals safe to repeat. Sending the same approval twice saves it once.
+
+**Web API (`api.py`, Python standard library only):**
+
+| Request | What it does |
+|---|---|
+| `GET /health` | Is the service alive? |
+| `GET /incidents` | List incidents |
+| `GET /incidents/INC-201` | One incident with alerts, runbook, similar past incident and summary |
+| `GET /incidents/INC-201/decisions` | Saved decisions for an incident |
+| `POST /incidents/INC-201/decision` | Save a decision (`approve`, `reject` or `more_info`). Needs an `Idempotency-Key` header |
+
+Status codes used: 200, 201, 400, 404, 405, 409, 413, 422.
+
+Safe habits in the API: it listens only on `127.0.0.1`, checks every input, limits the request body size, returns JSON only, and makes no AI calls.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `alerts.json`, `runbooks.json`, `past_incidents.json` | Made-up input data |
+| `signalbridge.py` | Rules engine, grouping, runbook search, template summary, audit log |
+| `ai_client.py` | Calls the AI service, with retries |
+| `ai_check.py` | One-off check that the AI connection works |
+| `ai_summary.py` | Builds the AI prompt and checks the AI answer |
+| `agent.py` | The AI agent loop and its three tools |
+| `run_agent.py` | Interactive program for the agent, with human approval |
+| `store.py` | SQLite database |
+| `api.py` | Web API |
+| `api_demo.py` | Guided tour of the API (temporary database, no AI calls) |
+| `test_*.py` | Automated tests |
+| `hello.py`, `read_alerts.py`, `priority.py`, `group_incidents.py` | Early practice scripts |
+
+## How to run
+
+You need Python 3. There is nothing to install: only the standard library is used.
+
+```
+python -m unittest          # run all 101 tests (no AI key needed)
+python signalbridge.py      # run the rules engine and approval flow
+python api_demo.py          # guided tour of the web API
+python api.py               # start the API, then open http://127.0.0.1:8765/incidents
+```
+
+Press `Ctrl + C` to stop the API.
+
+**Optional: use a real AI.** Set these environment variables in your terminal, then run `python run_agent.py`:
+
+```
+GEMINI_API_KEY   your own key (never put it in a file or commit it)
+GEMINI_MODEL     the model name you want to use
+```
+
+Free-tier AI services may use what you send, so only send made-up data. Free tiers also have small daily limits, so the tests use a fake AI.
+
+## Tests
+
+101 automated tests, all passing. They cover the rules, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules, safe approvals and API errors. Tests use a fake AI, so they cost nothing and need no key.
+
+## Limits
+
+- Practice project with made-up data only.
+- Matching uses keywords, not meaning, so similar wording with different words can be missed.
+- The API has no login and listens only on the local computer, so it is not meant to be exposed to a network.
+- The AI can still be wrong. The checks reduce risk but do not remove it, which is why a person approves every result.
+- Files such as `signalbridge.db`, `audit_log.csv` and `agent_trace.csv` are created when you run the programs and are not part of the repository.
+
+## Roadmap
+
+Version 4: roles, timeouts, monitoring, cost per task and secret handling. Version 5: packaging and deployment. Version 6: architecture write-up and trade-offs.
