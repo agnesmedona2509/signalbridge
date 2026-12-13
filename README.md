@@ -8,7 +8,7 @@ SignalBridge is a practice project: a small incident-insight assistant. It reads
 
 ## Status
 
-Version 4 of 6.
+Version 5 of 6.
 
 | Version | What it adds | Status |
 |---|---|---|
@@ -17,8 +17,18 @@ Version 4 of 6.
 | 2 | AI agent with three read-only tools, a step limit and retries | Done |
 | 3 | SQLite database and a small web API with safe approvals | Done |
 | 4 | Roles and tokens, request limits, timeouts, monitoring log, cost report | Done |
-| 5 | Packaging and deployment | Planned |
+| 5 | One-command launcher (`start.py`), `.gitignore` and requirements file | Done |
 | 6 | Architecture write-up and trade-offs | Planned |
+
+## Quick start
+
+You need Python 3.9 or newer. Nothing else is installed: only the standard library is used.
+
+```
+python start.py
+```
+
+This checks Python and the project files, runs all the tests, and only then starts the API. If a test fails, it stops and names the failing test. On the first start it creates two demo users and shows their tokens once, so copy them somewhere private. Use `python start.py --check` to check and test without starting the server.
 
 ## What it does
 
@@ -91,6 +101,9 @@ Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 5
 | `manage_users.py` | Create and list users |
 | `api_demo.py` | Guided tour of the API (temporary database, no AI calls) |
 | `usage.py`, `cost_report.py` | Usage log and cost-per-task report |
+| `start.py` | One command that checks, tests and starts the API |
+| `requirements.txt` | Says that nothing needs installing |
+| `.gitignore` | Keeps local data, logs and secrets out of the repository |
 | `test_*.py` | Automated tests |
 | `hello.py`, `read_alerts.py`, `priority.py`, `group_incidents.py` | Early practice scripts |
 
@@ -99,11 +112,13 @@ Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 5
 You need Python 3. There is nothing to install: only the standard library is used.
 
 ```
-python -m unittest          # run all 144 tests (no AI key needed)
+python start.py             # check, test, then start the API (recommended)
+python start.py --check     # check and test only
+python -m unittest          # run all 156 tests (no AI key needed)
 python signalbridge.py      # run the rules engine and approval flow
 python api_demo.py          # guided tour of the web API
 python cost_report.py --sample   # example cost report with made-up numbers
-python api.py               # start the API (shows two tokens once, on first start)
+python api.py               # start the API directly (shows two tokens once, on first start)
 ```
 
 Press `Ctrl + C` to stop the API. Keep tokens private and never commit them.
@@ -119,7 +134,7 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 
 ## Tests
 
-144 automated tests, all passing. They cover the rules, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors and the cost report. Tests use a fake AI, so they cost nothing and need no key.
+156 automated tests, all passing. They cover the rules, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report and the launcher. Tests use a fake AI, so they cost nothing and need no key.
 
 ## Limits
 
@@ -128,9 +143,11 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 - The API is for local use. It has no HTTPS, so do not expose it to a network. There is no way yet to remove or rotate a user's token (you can only add users).
 - Request limits and lockouts are kept in memory, so they reset when the server restarts.
 - SQLite and a single process are fine for learning but are not designed for heavy traffic.
+- Docker is not used. It is not installed on the computer this was built on, and I do not publish files I could not run. A container file may be added once it has been tested.
+- Tested on Python 3.13 and 3.15 only.
 - The AI can still be wrong. The checks reduce risk but do not remove it, which is why a person approves every result.
 - Files such as `signalbridge.db`, `audit_log.csv`, `agent_trace.csv`, `usage_log.csv` and `api_log.jsonl` are created when you run the programs and are not part of the repository.
 
 ## Roadmap
 
-Version 5: packaging and deployment. Version 6: architecture write-up and trade-offs.
+Version 6: architecture write-up and trade-offs. Optional later: a tested container file.
