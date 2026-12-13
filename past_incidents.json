@@ -1,0 +1,4 @@
+[
+  {"id": "INC-104", "title": "Checkout timeouts caused by a full database pool", "keywords": "checkout database pool timeouts payments-db", "fix": "Pool raised from 50 to 80 after approval."},
+  {"id": "INC-088", "title": "Login outage from an expired certificate", "keywords": "certificate expired login tls", "fix": "Certificate renewed and calendar reminders added."}
+]

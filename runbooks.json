@@ -1,0 +1,6 @@
+[
+  {"id": "RB-12", "title": "Database connection pool exhaustion", "keywords": "database connection pool payments-db timeouts full", "step": "Check for long-running queries, then raise the pool limit or restart the stuck workers (needs approval)."},
+  {"id": "RB-07", "title": "Slow API responses and timeouts", "keywords": "api latency slow timeouts error rate checkout", "step": "Find the slowest dependency, then check recent releases and configuration changes."},
+  {"id": "RB-21", "title": "TLS certificate renewal", "keywords": "certificate tls expiry expires renew login", "step": "Request a new certificate, test it in staging, then replace it in a planned window."},
+  {"id": "RB-03", "title": "Search slow after cache restart", "keywords": "search latency cache restart warm slow", "step": "Warm the cache gradually and watch p95 latency. No restart is needed."}
+]
