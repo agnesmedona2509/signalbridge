@@ -4,7 +4,7 @@ An incident-insight assistant. It groups alerts into incidents, sets a priority,
 
 **Status:** Version 0 (rules and keyword search, no AI model yet). Version 1 will add an AI-written summary. Version 2 will add security checks, cost per task and deployment.
 
-**How it was built:** with AI assistance (Claude). [Write 1-2 sentences about what you did yourself: for example, set up the project, typed and ran the first scripts, tested it, and will extend it in Version 1.]
+**How it was built:** with AI assistance (Claude). I set up Python, VS Code and GitHub myself on my own laptop. I typed and ran the first scripts (reading alerts, setting priority, grouping incidents), ran the program and its 10 tests, and published the project to GitHub. I am extending it in Version 1 and learning how each part works.
 
 ## The problem
 When something breaks, a service owner gets many alerts from different tools and has to work out what is related, how urgent it is and what to do first.
@@ -45,8 +45,8 @@ Needs Python 3 only. No other packages.
 10 automated tests cover the priority rules, the grouping, the runbook search and the source citation. All 10 pass.
 
 ## What I learned
-- [Write one thing you learned, in your own words.]
-- [Write a second thing.]
+- A rule is an "if this, then that" check. My program uses rules to decide if an alert is low, medium or high priority.
+- Many alerts can be one problem. The program connects related alerts (for example `checkout-api` and `payments-db`) into one incident.
 
 ## Limits (honest)
 - Keyword search misses meaning. Version 1 will use meaning-based retrieval.
