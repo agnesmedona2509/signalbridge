@@ -1,7 +1,8 @@
-"""SignalBridge v0: a practice incident-insight assistant.
+"""SignalBridge: a practice incident-insight assistant.
 
 Uses made-up data only. It suggests; a person decides.
-Version 0 uses simple rules and keyword search. There is no AI model yet.
+Rules and keyword search find the evidence. Version 1 adds an optional AI-written
+summary that is checked before use. Without an AI key, a template summary is used.
 
 Run:   python signalbridge.py
 """
@@ -97,12 +98,16 @@ def build_summary(group, runbook):
         step = "%s [%s]" % (runbook["step"], runbook["id"])
     else:
         step = "No matching runbook. Ask a person to investigate."
+    # The alert's own message is untrusted text from a monitoring tool.
+    # It is shown in quotes and labelled, never used as our own wording.
+    raw = group[0]["message"][:100]
     return (
-        "Likely situation: %s\n"
+        "Likely situation: %s priority problem around %s.\n"
         "Evidence: %s.\n"
         "Suggested next step: %s\n"
+        "Alert text (untrusted, quoted from the monitoring tool): \"%s\"\n"
         "Confidence: low to medium. Based on rules and keywords only. A person must verify."
-        % (group[0]["message"], facts, step)
+        % (worst_priority(group), group[0]["service"], facts, step, raw)
     )
 
 
@@ -119,6 +124,18 @@ def write_audit(incident_id, decision):
         w.writerow([datetime.now().isoformat(timespec="seconds"), incident_id, decision])
 
 
+def make_summary(group, runbook, similar):
+    """Use the AI summary when a key is set; otherwise (or if it fails a check) use the template."""
+    if os.environ.get("GEMINI_API_KEY") and os.environ.get("GEMINI_MODEL"):
+        import ai_client
+        import ai_summary
+        text, source, problems = ai_summary.summarize(group, runbook, similar, ai_client.call_model)
+        if source == "ai" and ai_client.last_usage:
+            problems = ["tokens used: %s" % ai_client.last_usage]
+        return text, source, problems
+    return build_summary(group, runbook), "template", ["no AI key set, so the template was used"]
+
+
 def main():
     alerts = load_json("alerts.json")
     runbooks = load_json("runbooks.json")
@@ -131,7 +148,7 @@ def main():
         incidents.append(("INC-%d" % number, key, group))
         number += 1
 
-    print("SignalBridge v0 (practice project, made-up data)\n")
+    print("SignalBridge (practice project, made-up data)\n")
     for inc_id, key, group in incidents:
         print("%s  %-16s priority: %-6s alerts: %d" % (inc_id, key, worst_priority(group), len(group)))
 
@@ -157,7 +174,10 @@ def main():
     if similar and sim_score > 1:
         print("  Similar past incident [%s] %s. Fix then: %s" % (similar["id"], similar["title"], similar["fix"]))
 
-    print("\nDrafted summary:\n" + build_summary(group, runbook))
+    summary, source, problems = make_summary(group, runbook, similar if sim_score > 1 else None)
+    print("\nDrafted summary (source: %s):\n%s" % (source, summary))
+    for problem in problems:
+        print("  Note: %s" % problem)
 
     answer = input("\nApprove the suggested step? (y = approve, n = reject, m = need more info): ").strip().lower()
     decisions = {"y": "APPROVED", "n": "REJECTED", "m": "MORE INFO REQUESTED"}
