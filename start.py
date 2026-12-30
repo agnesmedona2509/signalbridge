@@ -21,6 +21,7 @@ REQUIRED_FILES = (
     "alerts.json", "runbooks.json", "past_incidents.json",
     "signalbridge.py", "ai_client.py", "ai_summary.py", "agent.py", "run_agent.py",
     "store.py", "api.py", "manage_users.py", "usage.py", "cost_report.py",
+    "page.html", "page.css", "page.js",
 )
 
 

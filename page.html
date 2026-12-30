@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  
+<meta charset="utf-8">
+  
+<meta name="viewport" content="width=device-width, initial-scale=1">
+  
+<title>SignalBridge</title>
+  
+<link rel="icon" href="data:,">
+  
+<link rel="stylesheet" href="/page.css">
+  
+<script src="/page.js" defer></script>
+</head>
+<body>
+  
+<header>
+    
+<h1>SignalBridge</h1>
+    
+<p>Practice project. All data is made up.</p>
+    
+<p id="who" hidden><span id="who-text"></span> <button id="sign-out" type="button">Sign out</button></p>
+  
+</header>
+  
+<p id="notice" role="status"></p>
+  
+<!-- The token box has no "name", so the browser can never put the token in the address. -->
+  
+<form id="sign-in">
+    
+<label for="token">Your token</label>
+    
+<input id="token" type="password" autocomplete="off" spellcheck="false" required>
+    
+<button type="submit">Sign in</button>
+    
+<p>The token stays in this tab only. Reloading the page signs you out.</p>
+  
+</form>
+  
+<main id="work" hidden>
+    
+<section>
+      
+<h2>Incidents <button id="refresh" type="button">Refresh</button></h2>
+      
+<div id="list"></div>
+    
+</section>
+    
+<section id="details"><p>Choose an incident to read its evidence.</p></section>
+  
+</main>
+</body>
+</html>
