@@ -8,7 +8,7 @@ SignalBridge is a practice project: a small incident-insight assistant. It reads
 
 ## Status
 
-Version 6 of 6.
+Version 7 of 7.
 
 | Version | What it adds | Status |
 |---|---|---|
@@ -19,6 +19,7 @@ Version 6 of 6.
 | 4 | Roles and tokens, request limits, timeouts, monitoring log, cost report | Done |
 | 5 | One-command launcher (`start.py`), `.gitignore` and requirements file | Done |
 | 6 | Architecture write-up and trade-offs (see ARCHITECTURE.md) | Done |
+| 7 | Takes in new alerts through the API, and marks alerts no rule covers as "unknown" | Done |
 
 ## Quick start
 
@@ -32,7 +33,7 @@ This checks Python and the project files, runs all the tests, and only then star
 
 ## What it does
 
-1. **Priority rules:** each alert is rated low, medium or high from its numbers (for example, error rate above 5%).
+1. **Priority rules:** each alert is rated low, medium or high from its numbers (for example, error rate above 5%). If no rule covers it, it is marked "unknown" and a person must judge it.
 2. **Grouping:** alerts that depend on each other are grouped into one incident (for example, `checkout-api` depends on `payments-db`).
 3. **Runbook search:** keyword matching finds the most relevant runbook and a similar past incident.
 4. **Summary:** a template summary always works. If an AI key is set, an AI summary is used, but only if it passes the checks below.
@@ -70,6 +71,7 @@ This checks Python and the project files, runs all the tests, and only then star
 | `GET /incidents/INC-201` | any user | One incident with alerts, runbook, similar past incident and summary |
 | `GET /incidents/INC-201/decisions` | any user | Saved decisions, with who made each one |
 | `POST /incidents/INC-201/decision` | approver only | Save a decision (`approve`, `reject` or `more_info`). Needs an `Idempotency-Key` header |
+| `POST /alerts` | sender only | Take in one new alert. It joins an undecided incident for its service or opens a new one. Needs an `Idempotency-Key` header |
 
 Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 503.
 
@@ -115,7 +117,7 @@ You need Python 3. There is nothing to install: only the standard library is use
 ```
 python start.py             # check, test, then start the API (recommended)
 python start.py --check     # check and test only
-python -m unittest          # run all 156 tests (no AI key needed)
+python -m unittest          # run all 181 tests (no AI key needed)
 python signalbridge.py      # run the rules engine and approval flow
 python api_demo.py          # guided tour of the web API
 python cost_report.py --sample   # example cost report with made-up numbers
@@ -135,20 +137,20 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 
 ## Tests
 
-156 automated tests, all passing. They cover the rules, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report and the launcher. Tests use a fake AI, so they cost nothing and need no key.
+181 automated tests, all passing. They cover the rules, taking in new alerts, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report and the launcher. Tests use a fake AI, so they cost nothing and need no key.
 
 ## Limits
 
 - Practice project with made-up data only.
 - Matching uses keywords, not meaning, so similar wording with different words can be missed.
-- The API is for local use. It has no HTTPS, so do not expose it to a network. There is no way yet to remove or rotate a user's token (you can only add users).
+- The API is for local use. It has no HTTPS, so do not expose it to a network. New alerts have only been tested with made-up data, not with a real monitoring tool. There is no way yet to remove or rotate a user's token (you can only add users).
 - Request limits and lockouts are kept in memory, so they reset when the server restarts.
 - SQLite and a single process are fine for learning but are not designed for heavy traffic.
-- Docker: a Dockerfile is included. I built the image and ran the 156 tests and `python api_demo.py` inside it, in a GitHub Codespace. The API listens only on 127.0.0.1, so it cannot be reached from outside a container. I did not run the API as a cloud service or publish the image.
+- Docker: a Dockerfile is included. I built the image and ran the 156 tests that existed at the time and `python api_demo.py` inside it, in a GitHub Codespace. The API listens only on 127.0.0.1, so it cannot be reached from outside a container. I did not run the API as a cloud service or publish the image.
 - Tested on Python 3.12 (inside the container), 3.13 and 3.15 only. Other versions are untested.
 - The AI can still be wrong. The checks reduce risk but do not remove it, which is why a person approves every result.
 - Files such as `signalbridge.db`, `audit_log.csv`, `agent_trace.csv`, `usage_log.csv` and `api_log.jsonl` are created when you run the programs and are not part of the repository.
 
 ## Roadmap
 
-All six versions are done, and a tested Dockerfile is included. Optional later: tidy the harmless "unclosed socket" warnings that some tests print.
+All seven versions are done, and a tested Dockerfile is included. Optional later: tidy the harmless "unclosed socket" warnings that some tests print.

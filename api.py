@@ -423,7 +423,7 @@ def main():
         print("Copy them somewhere private now. Never paste them into a file you upload.")
         for name, token in tokens.items():
             print("  %-14s %s" % (name, token))
-        print("(Lost a token? Run: python manage_users.py add <name> <viewer|approver>)")
+        print("(Lost a token? Run: python manage_users.py add <name> <viewer|approver|sender>)")
     print("\nTry:  http://%s:%d/health      (no token needed)" % (HOST, PORT))
     print("Everything else needs:  Authorization: Bearer <token>")
     print("Monitoring log: api_log.jsonl.  To stop the server, press Ctrl + C.\n")

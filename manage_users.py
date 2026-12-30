@@ -1,7 +1,7 @@
 """Create and list SignalBridge users (Version 4).
 
   python manage_users.py list
-  python manage_users.py add <name> <viewer|approver>
+  python manage_users.py add <name> <viewer|approver|sender>
 
 A token is shown ONCE when a user is created. Only a fingerprint (hash) is stored,
 so nobody can read a token back later, not even from the database file.

@@ -4,7 +4,7 @@ SignalBridge is a practice project with made-up data. It was built and tested st
 ## How one incident flows
 
 ```text
-Alert (untrusted text)
+Alert (untrusted text, from a file or sent to the API)
   |
 Rules: priority and grouping
   |
@@ -51,9 +51,10 @@ Rules decide first, the AI only drafts, and a person decides last.
 | Web server | Python standard library | Nothing to install on a locked-down laptop | Routing, limits and logging written by hand |
 | Storage | SQLite | Built in, real constraints and transactions | One process, not for heavy traffic |
 | Repeated approvals | Idempotency key in one transaction | The same approval sent twice is saved once | Clients must send a key |
-| Authentication | Random tokens stored as hashes, two roles | Safe to store and simple to explain | No token removal or rotation yet, no HTTPS |
+| Authentication | Random tokens stored as hashes, three roles (viewer, approver, sender) | Safe to store and simple to explain | No token removal or rotation yet, no HTTPS |
 | Request limits | In memory | No extra service to run | Reset on restart, one server only |
-| Deployment | A launcher script, no Docker | Docker is not installed here and untested files are not published | No container proof yet |
+| Deployment | A launcher script and a Dockerfile | Simple to start, and the tests can run in a container | Container tested in a Codespace only, never in a cloud |
+| Alerts no rule covers | Marked "unknown", no runbook guessed | A wrong "low" could hide a real problem | More work for a person |
 | Who decides | A person always approves | The AI can be wrong | Slower, and needs a person |
 
 Measured: one AI summary used 443 tokens in and 138 out. One agent run used 1,804 in and 204 out, about 4 times more input.
@@ -73,7 +74,7 @@ SignalBridge is fine as a learning and portfolio project. It is not ready for re
 | Cost | Measured per task with example prices | Real prices, a monthly budget and a spending alert |
 | Ownership | None | Named owners for the service, the runbooks and the AI settings |
 
-Current proof: 156 automated tests pass, including prompt-injection and security tests. They show the code does what it was written to do. They do not show that the AI is right on real incidents.
+Current proof: 181 automated tests pass, including prompt-injection and security tests. They show the code does what it was written to do. They do not show that the AI is right on real incidents.
 
 ## What this project does not claim
 
