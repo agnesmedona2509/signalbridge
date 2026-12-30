@@ -6,6 +6,8 @@ SignalBridge is a practice project: a small incident-insight assistant. It reads
 
 **How it was built:** step by step: I set up the tools, ran and tested every file on my own computer, and reviewed each result before moving on.
 
+**Try the demo:** [open the demo page](https://agnesmedona2509.github.io/signalbridge/). It runs only in your browser, on made-up data. The API, database, login and server checks are not running there. They are in this repository.
+
 ## Status
 
 Version 8 of 8.
@@ -87,6 +89,12 @@ Start the API, open `http://127.0.0.1:8765/` in a browser and sign in with a tok
 - **The token stays in the tab's memory.** It is never saved or put in an address. Reloading the page signs you out.
 - **No approval of unseen evidence.** The page checks the incident again when you click. If it has changed, it shows the new version and asks you to read it first. A very small gap remains between that check and the save.
 
+### Public demo page
+
+The `docs` folder holds a demo of the web page for GitHub Pages. It has no server: `build_demo.py` runs the project's own rules on the made-up alerts once and saves the answers, and a small script (`docs/demo.js`) stands in for the API inside the browser. Decisions disappear when the page is reloaded. The demo shows how the page works. It does not prove the API's security, and SignalBridge itself is not deployed to a cloud.
+
+After changing the page, the rules or the data, run `python build_demo.py`. A test fails if the demo is out of date.
+
 ## Security and reliability (Version 4)
 
 - **Roles:** a `viewer` can read; only an `approver` can approve or reject. Each decision records who made it.
@@ -114,6 +122,7 @@ Start the API, open `http://127.0.0.1:8765/` in a browser and sign in with a tok
 | `api.py` | Web API with roles, limits, timeouts and the monitoring log |
 | `manage_users.py` | Create and list users |
 | `page.html`, `page.css`, `page.js` | The web page: layout, style and behaviour |
+| `build_demo.py`, `docs/` | Builds and holds the public demo page (browser only, no server) |
 | `api_demo.py` | Guided tour of the API (temporary database, no AI calls) |
 | `usage.py`, `cost_report.py` | Usage log and cost-per-task report |
 | `start.py` | One command that checks, tests and starts the API |
@@ -130,7 +139,7 @@ You need Python 3. There is nothing to install: only the standard library is use
 ```
 python start.py             # check, test, then start the API (recommended)
 python start.py --check     # check and test only
-python -m unittest          # run all 191 tests (no AI key needed)
+python -m unittest          # run all 197 tests (no AI key needed)
 python signalbridge.py      # run the rules engine and approval flow
 python api_demo.py          # guided tour of the web API
 python cost_report.py --sample   # example cost report with made-up numbers
@@ -150,7 +159,7 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 
 ## Tests
 
-191 automated tests, all passing. They cover the rules, taking in new alerts, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report, the launcher and how the web page is served. Clicking through the page is checked by hand, not by these tests. Tests use a fake AI, so they cost nothing and need no key.
+197 automated tests, all passing. They cover the rules, taking in new alerts, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report, the launcher and how the web page is served. Clicking through the page is checked by hand, not by these tests. Tests use a fake AI, so they cost nothing and need no key.
 
 ## Limits
 
