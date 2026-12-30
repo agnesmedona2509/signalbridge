@@ -76,7 +76,7 @@ SignalBridge is fine as a learning and portfolio project. It is not ready for re
 | Cost | Measured per task with example prices | Real prices, a monthly budget and a spending alert |
 | Ownership | None | Named owners for the service, the runbooks and the AI settings |
 
-Current proof: 191 automated tests pass, including prompt-injection and security tests. They show the code does what it was written to do. They do not show that the AI is right on real incidents.
+Current proof: 197 automated tests pass, including prompt-injection and security tests. They show the code does what it was written to do. They do not show that the AI is right on real incidents.
 
 ## What this project does not claim
 

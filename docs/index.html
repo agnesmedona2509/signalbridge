@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignalBridge demo</title>
+<meta name="description" content="A browser-only demo of SignalBridge, a practice project. All data is made up.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="page.css">
+<script src="demo-data.js" defer></script>
+<script src="demo.js" defer></script>
+<script src="page.js" defer></script>
+</head>
+<body>
+<header>
+<h1>SignalBridge</h1>
+<p>Practice project. All data is made up.</p>
+<p id="who" hidden><span id="who-text"></span> <button id="sign-out" type="button">Sign out</button></p>
+<section>
+<h2>About this demo</h2>
+<p>This demo runs only in your browser. The incidents are made up, and the priorities, evidence and summaries were worked out earlier by the project's own code. Your clicks are not sent or saved anywhere: reload the page to start again. The real API, database, login and server checks are not running here. You can read them, and their tests, in <a href="https://github.com/agnesmedona2509/signalbridge">the code on GitHub</a>.</p>
+</section>
+</header>
+<p id="notice" role="status"></p>
+<form id="sign-in">
+<h2>Choose a role to try</h2>
+<p>No account or token is needed.</p>
+<input id="token" type="hidden">
+<div class="actions"><button type="submit" value="approver">Try as an approver</button><button type="submit" value="viewer">Try as a viewer (read only)</button></div>
+</form>
+<main id="work" hidden>
+<section>
+<h2>Incidents <button id="refresh" type="button">Refresh</button></h2>
+<div id="list"></div>
+</section>
+<section id="details"><p>Choose an incident to read its evidence.</p></section>
+</main>
+</body>
+</html>
