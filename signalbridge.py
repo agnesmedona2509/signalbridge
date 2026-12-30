@@ -16,8 +16,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Which service depends on which. Alerts from both belong to one incident.
 DEPENDS_ON = {"checkout-api": "payments-db"}
 
-# Turns the words low / medium / high into numbers so we can compare them.
-RANK = {"low": 1, "medium": 2, "high": 3}
+# Turns the priority words into numbers so we can compare them.
+# "unknown" ranks above "low": an alert nobody wrote a rule for must never look safe.
+RANK = {"low": 1, "unknown": 2, "medium": 3, "high": 4}
+
+# The signals our rules understand. Anything else is "unknown" and needs a person.
+KNOWN_SIGNALS = ("error rate", "connections used", "certificate expiry", "latency p95")
 
 
 def load_json(name):
@@ -38,7 +42,9 @@ def get_priority(alert):
         return "medium", "certificate expires in %s days (under 7)" % alert["value"]
     if alert["signal"] == "latency p95" and alert["value"] > 1000:
         return "medium", "p95 latency %s ms is above 1000 ms" % alert["value"]
-    return "low", "no rule matched"
+    if alert["signal"] in KNOWN_SIGNALS:
+        return "low", "%s is within its limit" % alert["signal"]
+    return "unknown", "no rule covers '%s', so a person must judge it" % alert["signal"]
 
 
 # ---------- Step 2: group alerts into incidents ----------
@@ -87,6 +93,14 @@ def best_match(items, words):
     return best, best_score
 
 
+def find_runbook(runbooks, group):
+    """The best runbook, or None when no rule understands the problem (a guess could mislead)."""
+    if worst_priority(group) == "unknown":
+        return None
+    runbook, _score = best_match(runbooks, words_from(group))
+    return runbook
+
+
 # ---------- Step 4: draft a summary (a template in v0) ----------
 
 def build_summary(group, runbook):
@@ -98,6 +112,9 @@ def build_summary(group, runbook):
         step = "%s [%s]" % (runbook["step"], runbook["id"])
     else:
         step = "No matching runbook. Ask a person to investigate."
+    unknown = [a["signal"] for a in group if get_priority(a)[0] == "unknown"]
+    if unknown:
+        step += "\nNeeds a person: no rule covers " + ", ".join(sorted(set(unknown))) + "."
     # The alert's own message is untrusted text from a monitoring tool.
     # It is shown in quotes and labelled, never used as our own wording.
     raw = group[0]["message"][:100]
@@ -150,7 +167,7 @@ def main():
 
     print("SignalBridge (practice project, made-up data)\n")
     for inc_id, key, group in incidents:
-        print("%s  %-16s priority: %-6s alerts: %d" % (inc_id, key, worst_priority(group), len(group)))
+        print("%s  %-16s priority: %-7s alerts: %d" % (inc_id, key, worst_priority(group), len(group)))
 
     choice = input("\nType an incident number (for example 201), or press Enter to quit: ").strip()
     selected = [i for i in incidents if i[0] == "INC-" + choice]
@@ -166,7 +183,7 @@ def main():
         print("  %s / %s -> %s (%s)" % (a["service"], a["signal"], p, reason))
 
     words = words_from(group)
-    runbook, _s = best_match(runbooks, words)
+    runbook = find_runbook(runbooks, group)
     similar, sim_score = best_match(past, words)
     print("\nEvidence:")
     if runbook:
