@@ -8,7 +8,7 @@ SignalBridge is a practice project: a small incident-insight assistant. It reads
 
 ## Status
 
-Version 7 of 7.
+Version 8 of 8.
 
 | Version | What it adds | Status |
 |---|---|---|
@@ -20,6 +20,7 @@ Version 7 of 7.
 | 5 | One-command launcher (`start.py`), `.gitignore` and requirements file | Done |
 | 6 | Architecture write-up and trade-offs (see ARCHITECTURE.md) | Done |
 | 7 | Takes in new alerts through the API, and marks alerts no rule covers as "unknown" | Done |
+| 8 | A web page to read incidents and approve or reject | Done |
 
 ## Quick start
 
@@ -61,11 +62,13 @@ This checks Python and the project files, runs all the tests, and only then star
 
 ## Web API (Versions 3 and 4)
 
-`api.py` uses only the Python standard library. Everything except `/health` needs a token: `Authorization: Bearer <token>`.
+`api.py` uses only the Python standard library. Everything except `/health` and the web page needs a token: `Authorization: Bearer <token>`.
 
 | Request | Who | What it does |
 |---|---|---|
 | `GET /health` | anyone | Is the service alive? |
+| `GET /` | anyone | The web page. It holds no incident data |
+| `GET /me` | any user | Your own name and role |
 | `GET /metrics` | any user | Request counts by status code |
 | `GET /incidents` | any user | List incidents |
 | `GET /incidents/INC-201` | any user | One incident with alerts, runbook, similar past incident and summary |
@@ -74,6 +77,15 @@ This checks Python and the project files, runs all the tests, and only then star
 | `POST /alerts` | sender only | Take in one new alert. It joins an undecided incident for its service or opens a new one. Needs an `Idempotency-Key` header |
 
 Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 503.
+
+## Web page (Version 8)
+
+Start the API, open `http://127.0.0.1:8765/` in a browser and sign in with a token. In a GitHub Codespace, use the Ports tab and keep the port **private**.
+
+- **The server decides, not the page.** The page hides the buttons from a viewer, but the API also refuses a viewer's decision with `403`.
+- **Alert text cannot run as code.** It is shown as plain text only, and a Content-Security-Policy lets the browser run only the project's own script.
+- **The token stays in the tab's memory.** It is never saved or put in an address. Reloading the page signs you out.
+- **No approval of unseen evidence.** The page checks the incident again when you click. If it has changed, it shows the new version and asks you to read it first. A very small gap remains between that check and the save.
 
 ## Security and reliability (Version 4)
 
@@ -101,6 +113,7 @@ Status codes used: 200, 201, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 5
 | `store.py` | SQLite database, users and tokens |
 | `api.py` | Web API with roles, limits, timeouts and the monitoring log |
 | `manage_users.py` | Create and list users |
+| `page.html`, `page.css`, `page.js` | The web page: layout, style and behaviour |
 | `api_demo.py` | Guided tour of the API (temporary database, no AI calls) |
 | `usage.py`, `cost_report.py` | Usage log and cost-per-task report |
 | `start.py` | One command that checks, tests and starts the API |
@@ -117,7 +130,7 @@ You need Python 3. There is nothing to install: only the standard library is use
 ```
 python start.py             # check, test, then start the API (recommended)
 python start.py --check     # check and test only
-python -m unittest          # run all 181 tests (no AI key needed)
+python -m unittest          # run all 191 tests (no AI key needed)
 python signalbridge.py      # run the rules engine and approval flow
 python api_demo.py          # guided tour of the web API
 python cost_report.py --sample   # example cost report with made-up numbers
@@ -137,7 +150,7 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 
 ## Tests
 
-181 automated tests, all passing. They cover the rules, taking in new alerts, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report and the launcher. Tests use a fake AI, so they cost nothing and need no key.
+191 automated tests, all passing. They cover the rules, taking in new alerts, grouping, summary checks, prompt-injection cases, the agent's limits, retry behaviour, database rules and upgrades, safe approvals, roles and tokens, lockouts, rate limits, timeouts, the monitoring log, safe errors, the cost report, the launcher and how the web page is served. Clicking through the page is checked by hand, not by these tests. Tests use a fake AI, so they cost nothing and need no key.
 
 ## Limits
 
@@ -153,4 +166,4 @@ Free-tier AI services may use what you send, so only send made-up data. Free tie
 
 ## Roadmap
 
-All seven versions are done, and a tested Dockerfile is included. Optional later: tidy the harmless "unclosed socket" warnings that some tests print.
+All eight versions are done, and a tested Dockerfile is included. Optional later: tidy the harmless "unclosed socket" warnings that some tests print.

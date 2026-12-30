@@ -31,6 +31,7 @@ Rules decide first, the AI only drafts, and a person decides last.
 | Agent | `agent.py`, `run_agent.py` | Picks one of three read-only tools per step, at most 4 AI calls, every step traced |
 | Storage | `store.py` | SQLite database, constraints, upgrades, idempotency keys |
 | Web API | `api.py` | 127.0.0.1 only: tokens, roles, lockouts, limits, timeouts, monitoring log |
+| Web page | `page.html`, `page.css`, `page.js` | Shows incidents and evidence, sends the decision to the API |
 | Operations | `start.py`, `manage_users.py`, `usage.py`, `cost_report.py` | One-command start, users, AI usage log, cost per task |
 
 ## Trust boundaries
@@ -49,6 +50,7 @@ Rules decide first, the AI only drafts, and a person decides last.
 | One call or an agent | Both kept | The agent is more flexible | About 4 times more input, and slower |
 | Free-tier AI limits | 13 second pause and a fake AI in tests | Free tier allows 5 calls a minute and 20 a day | Slow runs, 20 AI runs a day at most |
 | Web server | Python standard library | Nothing to install on a locked-down laptop | Routing, limits and logging written by hand |
+| Web page | Plain HTML and JavaScript, token kept in memory only | Nothing to install, and no saved token to steal | Reloading the page signs you out |
 | Storage | SQLite | Built in, real constraints and transactions | One process, not for heavy traffic |
 | Repeated approvals | Idempotency key in one transaction | The same approval sent twice is saved once | Clients must send a key |
 | Authentication | Random tokens stored as hashes, three roles (viewer, approver, sender) | Safe to store and simple to explain | No token removal or rotation yet, no HTTPS |
@@ -74,7 +76,7 @@ SignalBridge is fine as a learning and portfolio project. It is not ready for re
 | Cost | Measured per task with example prices | Real prices, a monthly budget and a spending alert |
 | Ownership | None | Named owners for the service, the runbooks and the AI settings |
 
-Current proof: 181 automated tests pass, including prompt-injection and security tests. They show the code does what it was written to do. They do not show that the AI is right on real incidents.
+Current proof: 191 automated tests pass, including prompt-injection and security tests. They show the code does what it was written to do. They do not show that the AI is right on real incidents.
 
 ## What this project does not claim
 

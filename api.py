@@ -1,9 +1,11 @@
 """Version 4: the SignalBridge web API with login tokens, roles, limits and a monitoring log.
 
 Run:   python api.py
-Needs a token for everything except /health (see manage_users.py).
+Needs a token for everything except /health and the page itself (see manage_users.py).
 
   GET  /health                         is the service alive?             (no token needed)
+  GET  /                               the web page (page.html)          (no token needed)
+  GET  /me                             your own name and role            (any user)
   GET  /metrics                        counts of requests and statuses   (any user)
   GET  /incidents                      list the incidents                (any user)
   GET  /incidents/INC-201              one incident with evidence        (any user)
@@ -26,6 +28,10 @@ What Version 4 adds
   - A monitoring log (api_log.jsonl): one line per request with time, route, status,
     milliseconds and user. It never contains tokens, request bodies or raw URLs.
   - Unexpected errors give a short "internal error" message, never the inner details.
+
+What Version 8 adds
+  - A web page to read incidents and approve or reject. The page holds no data itself:
+    it asks this API with the user's token, so every check above still applies.
 """
 import json
 import math
@@ -56,6 +62,19 @@ SIGNAL_FORMAT = re.compile(r"[a-z0-9][a-z0-9 _-]{0,39}")
 UNIT_FORMAT = re.compile(r"[A-Za-z0-9%/]{0,12}")
 MAX_MESSAGE = 300
 MAX_VALUE = 1e12
+
+# Only these three files can ever be sent to a browser, whatever address is asked for.
+PAGE_FILES = {"/": ("page.html", "text/html"), "/page.css": ("page.css", "text/css"),
+              "/page.js": ("page.js", "text/javascript")}
+# These tell the browser: run only our own script, talk only to this server, and never show
+# the page inside another site (which could trick someone into clicking Approve).
+PAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+                               "connect-src 'self'; img-src data:; base-uri 'none'; "
+                               "form-action 'none'; frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
 
 
 def clean_alert(body):
@@ -158,9 +177,16 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path.rstrip("/") or "/"
         return [p for p in path.split("/") if p]
 
+    def _page_address(self):
+        return "/" + "/".join(self._path_parts())
+
     def _route_label(self):
         """A safe name for the address. We never log the raw address: an attacker could fill it with junk."""
         p = self._path_parts()
+        if self._page_address() in PAGE_FILES:
+            return self._page_address()
+        if p == ["me"]:
+            return "/me"
         if p == ["health"]:
             return "/health"
         if p == ["metrics"]:
@@ -187,10 +213,13 @@ class Handler(BaseHTTPRequestHandler):
     # ----- sending -----
 
     def _send(self, code, body, extra_headers=None):
-        self._log(code)
         data = json.dumps(body, indent=2).encode("utf-8")
+        self._send_bytes(code, data, "application/json", extra_headers)
+
+    def _send_bytes(self, code, data, content_type, extra_headers=None):
+        self._log(code)
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -254,10 +283,15 @@ class Handler(BaseHTTPRequestHandler):
         parts = self._path_parts()
         if parts == ["health"]:
             return self._send(200, {"status": "ok"})
+        if self._page_address() in PAGE_FILES:
+            return self._send_page(*PAGE_FILES[self._page_address()])
         conn = store.connect(self.server.db_path)
         try:
-            if self._authenticate(conn) is None:
+            user = self._authenticate(conn)
+            if user is None:
                 return
+            if parts == ["me"]:
+                return self._send(200, user)
             if parts == ["metrics"]:
                 return self._send(200, self.server.metrics())
             if parts == ["incidents"]:
@@ -275,6 +309,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(404, "no such address")
         finally:
             conn.close()
+
+    def _send_page(self, name, content_type):
+        with open(os.path.join(sb.HERE, name), "rb") as f:
+            self._send_bytes(200, f.read(), content_type, PAGE_HEADERS)
 
     def _read_json(self):
         """Return the body as a dictionary, or send 400/413 and return None."""
@@ -424,8 +462,8 @@ def main():
         for name, token in tokens.items():
             print("  %-14s %s" % (name, token))
         print("(Lost a token? Run: python manage_users.py add <name> <viewer|approver|sender>)")
-    print("\nTry:  http://%s:%d/health      (no token needed)" % (HOST, PORT))
-    print("Everything else needs:  Authorization: Bearer <token>")
+    print("\nWeb page:  http://%s:%d/       (sign in with a token)" % (HOST, PORT))
+    print("Every other address except /health needs:  Authorization: Bearer <token>")
     print("Monitoring log: api_log.jsonl.  To stop the server, press Ctrl + C.\n")
     try:
         server.serve_forever()
